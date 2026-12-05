@@ -285,7 +285,7 @@ body.plock #gl{cursor:none}
 #touch .up{grid-column:2}#touch .lf{grid-column:1;grid-row:2}#touch .dn{grid-column:2;grid-row:2}#touch .rt{grid-column:3;grid-row:2}
 #tuse{position:fixed;z-index:12;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:76px;height:76px;border-radius:50%;background:rgba(201,162,91,.85);color:#120f0a;border:0;font-family:var(--f-type);font-size:12px;letter-spacing:.1em;text-transform:uppercase;touch-action:none}
 body.qloading::after{content:'Cargando personajes…';position:fixed;left:50%;bottom:28px;transform:translateX(-50%);color:#d8c9a8;font:italic 17px Georgia,serif;letter-spacing:.06em;z-index:999;pointer-events:none}body.qloading{cursor:progress}
-#title::after{content:'v2.8.1 \00B7  personajes 3D';position:absolute;right:18px;bottom:12px;color:rgba(216,201,168,.55);font:12px Georgia,serif;letter-spacing:.08em;pointer-events:none}
+#title::after{content:'v2.8.2 \00B7  personajes 3D';position:absolute;right:18px;bottom:12px;color:rgba(216,201,168,.55);font:12px Georgia,serif;letter-spacing:.08em;pointer-events:none}
 /*NOSEL*/ html, body, button, #hud, #touch, #dialog, #caption, #super, .modal, #mainmenu, #pause, #card, #results { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; } input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; } img, canvas { -webkit-user-drag: none; user-drag: none; }
 </style>
 
@@ -2369,7 +2369,7 @@ function buildBarrio() {
     if (rainObj.visible) rainUpd(dt); rainObj.position.set(P.x, P.fy || 0, P.z);
     W.fount.update(dt); if (W.alleySteam) W.alleySteam.update(dt);
     (W.sheets || []).forEach(sh => { sh.rotation.x = Math.sin(t * 1.7 + sh.userData.sway) * .14; });
-    barTraffic(dt, t); barPeds(dt); barLights(dt); barNews(dt, t); barWaterTick(dt, t); if (W.skyMove) W.skyMove.position.set(camera.position.x, 0, camera.position.z); if (W.dockTick) W.dockTick(dt, t); if (W.liTick) W.liTick(dt, t); if (W.sohoTick) W.sohoTick(dt, t); if (W.tsTick) W.tsTick(dt, t); if (W.cabTick) W.cabTick(dt, t); barCullTick(dt);
+    barTraffic(dt, t); barPeds(dt); if (W.metroBocas) metroBocaTick(dt); barLights(dt); barNews(dt, t); barWaterTick(dt, t); if (W.skyMove) W.skyMove.position.set(camera.position.x, 0, camera.position.z); if (W.dockTick) W.dockTick(dt, t); if (W.liTick) W.liTick(dt, t); if (W.sohoTick) W.sohoTick(dt, t); if (W.tsTick) W.tsTick(dt, t); if (W.cabTick) W.cabTick(dt, t); barCullTick(dt);
     const zn = barZone(); if (zn !== W._zone && W.mode === 'walk') { W._zone = zn; setLoc(zn, G.free ? todName(W.hour) : (W.walkSub || 'De noche, bajo la lluvia')); }
   };
   try { barVoidFill(g); } catch (e) { console.error(e); }   /*VOIDFILL-call*/
@@ -7123,17 +7123,62 @@ function metroHoleTex() {
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   });
 }
+// el hueco «abierto»: una tapa invisible que borra la profundidad del suelo para que se vean las escaleras de abajo
+// dos pasadas con el stencil: (1) marca los píxeles del hueco que se ven; (2) en esos píxeles, borra la profundidad
+function metroPortalMats() {
+  const m1 = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, depthWrite: false });
+  m1.colorWrite = false; m1.stencilWrite = true; m1.stencilRef = 1; m1.stencilFunc = THREE.AlwaysStencilFunc; m1.stencilZPass = THREE.ReplaceStencilOp;
+  const m2 = new THREE.MeshBasicMaterial({ color: 0x9aa0a4, side: THREE.DoubleSide, fog: false, depthWrite: true });
+  m2.depthFunc = THREE.AlwaysDepth; m2.colorWrite = false; m2.stencilWrite = true; m2.stencilRef = 1; m2.stencilFunc = THREE.EqualStencilFunc;
+  m2.stencilFail = THREE.KeepStencilOp; m2.stencilZFail = THREE.KeepStencilOp; m2.stencilZPass = THREE.ZeroStencilOp;
+  m2.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragDepth = 0.9999999;'); };
+  m2.customProgramCacheKey = () => 'metroPortal2';
+  return [m1, m2];
+}
+function metroWallTex() {   // azulejo blanco de la escalera, con el zócalo verde
+  return ctex(256, 256, (g, w, h) => {
+    g.fillStyle = '#7a766c'; g.fillRect(0, 0, w, h);
+    const tw = w / 6, th = h / 12;
+    for (let r = 0; r < 12; r++) for (let c = -1; c < 7; c++) { const x = c * tw + (r % 2 ? tw / 2 : 0), y = r * th; g.fillStyle = r > 8 ? '#2e5a3a' : (Math.random() < .1 ? '#d6d2c4' : '#e6e2d6'); g.fillRect(x + 1.5, y + 1.5, tw - 3, th - 3); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 2, y + 2, tw - 6, 2); }
+    speckle(g, w, h, 600, .08);
+  });
+}
 function barMetro(g) {
   W.metroBocas = []; W.pedAvoid = W.pedAvoid || [];
   const iron = M(0x1e3226, { roughness: .55, metalness: .4 }), globeMat = new THREE.MeshStandardMaterial({ color: 0x5aa86a, emissive: 0x2e9a4a, emissiveIntensity: .9, roughness: .3 });
-  const hole = M(0xffffff, { map: metroHoleTex(), roughness: .95 }), curb = M(0x8a8478, { roughness: .9 });
-  (W.metroGlobes = []);
+  const curb = M(0x8a8478, { roughness: .9 });
+  const wallT = metroWallTex();
+  const under = {
+    wall: M(0xffffff, { map: wallT, roughness: .45 }),
+    step0: M(0x9a958a, { roughness: .9 }), step1: M(0x7e7a70, { roughness: .9 }), step2: M(0x625e56, { roughness: .9 }), step3: M(0x4a4740, { roughness: .9 }),
+    edge: M(0x1a1816, { roughness: 1 }), nose: M(0xc8a44a, { metalness: .6, roughness: .3, emissive: 0x3a2a08, emissiveIntensity: .6 }),
+    dark: M(0x141210, { roughness: 1 }), lamp: new THREE.MeshBasicMaterial({ color: 0xffe2a8 }),
+    brass: M(0xb8943a, { metalness: .8, roughness: .3 })
+  };
+  const portal = metroPortalMats(); W.metroPortal = portal;
+  W.metroGlobes = [];
   METRO_ST.forEach((st, i) => {
-    const b = st.boca, L = b.len, hw = .95, y0 = .155;
+    const b = st.boca, L = b.len, hw = .95, y0 = .155, DEEP = -3.1;
     const grp = new THREE.Group(); grp.position.set(b.x, 0, b.z); grp.rotation.y = b.ry; g.add(grp);
-    // hueco con escalones que bajan
-    const hp = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - .1, L), hole); hp.rotation.x = -Math.PI / 2; hp.position.set(0, y0 + .004, -L / 2); grp.add(hp); hp.receiveShadow = true;
-    // todo el hierro y la piedra de la boca, en una sola malla por material
+    // la tapa del hueco (borra el suelo para ver lo de abajo)
+    const capG = new THREE.BoxGeometry(hw * 2 - .02, .3, L);   // una caja fina: tapa por arriba y por abajo del suelo
+    portal.forEach((pm, k) => { const cap = new THREE.Mesh(capG, pm); cap.position.set(0, .11, -L / 2); cap.renderOrder = 5 + k * .5; cap.raycast = _noRay; cap.castShadow = cap.receiveShadow = false; cap.userData.keep = true; grp.add(cap); });
+    // las escaleras de verdad, las paredes de azulejo y el rellano de abajo (se dibujan después de la tapa)
+    const U = metBatch(), n = 15, run = L / n, drop = (y0 - DEEP) / n;
+    for (let k = 0; k < n; k++) { const top = y0 - drop * (k + 1), z1 = -run * k, z2 = -run * (k + 1), sk = 'step' + Math.min(3, Math.floor(k / 4)); U.boxA(sk, -hw, DEEP - .3, z2, hw, top, z1); U.boxA('nose', -hw + .02, top - .025, z1 - .06, hw - .02, top + .006, z1); U.boxA('edge', -hw + .02, top - .01, z2 + .002, hw - .02, top + .004, z2 + .07); }
+    U.boxA('step3', -hw, DEEP - .3, -L - 1.6, hw, DEEP, -L);                                  // rellano
+    [-1, 1].forEach(s => { U.boxA('wall', s * hw, DEEP - .3, .02, s * (hw + .12), y0 - .001, -L - 1.7); });
+    U.boxA('wall', -hw - .12, DEEP - .3, -L - 1.6, hw + .12, y0 - .001, -L - 1.75);          // pared del fondo
+    U.boxA('dark', -.7, DEEP, -L - 1.58, .7, DEEP + 2.2, -L - 1.56);                         // la puerta oscura hacia la estación
+    U.boxA('wall', -hw - .12, DEEP + 2.25, -L, hw + .12, y0 - .001, -L - 1.75);             // techo del rellano (bajo la acera)
+    { const dY = y0 - DEEP, len = Math.hypot(L, dY), ph = Math.atan2(dY, L); [-1, 1].forEach(s => U.geo('brass', new THREE.BoxGeometry(.05, .05, len), s * (hw - .05), (y0 + DEEP) / 2 + .9, -L / 2, -ph, 0, 0)); }   // pasamanos
+    U.boxA('lamp', -.25, DEEP + 2.0, -L - 1.5, .25, DEEP + 2.1, -L - 1.45);
+    const um = U.build(under, grp, { wall: 1 });
+    Object.values(um).forEach(m => { m.renderOrder = 6; m.castShadow = m.receiveShadow = false; });
+    // letrero sobre la puerta de abajo
+    const sgDown = metroSignTex(st.name, 'A LOS TRENES');
+    const pd = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .4), M(0xffffff, { map: sgDown, emissive: 0xfffffe, emissiveMap: sgDown, emissiveIntensity: .5 })); pd.position.set(0, DEEP + 2.0, -L - 1.54); pd.renderOrder = 6; pd.raycast = _noRay; grp.add(pd);
+    // bordillo, barandillas, farolas de globo verde (una malla por material)
     const B = metBatch();
     [-hw, hw].forEach(x => B.box('curb', .12, .06, L + .12, x, y0 + .03, -L / 2));
     B.box('curb', hw * 2 + .12, .06, .12, 0, y0 + .03, -L);
@@ -7141,8 +7186,8 @@ function barMetro(g) {
       const len = Math.hypot(x2 - x1, z2 - z1), mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, along = Math.abs(x2 - x1) > Math.abs(z2 - z1);
       B.box('iron', along ? len : .06, .06, along ? .06 : len, mx, y0 + 1.02, mz);
       B.box('iron', along ? len : .04, .04, along ? .04 : len, mx, y0 + .55, mz);
-      const n = Math.max(2, Math.round(len / .16));
-      for (let k = 0; k <= n; k++) { const t = k / n; B.box('iron', .022, 1.0, .022, x1 + (x2 - x1) * t, y0 + .5, z1 + (z2 - z1) * t); }
+      const nn = Math.max(2, Math.round(len / .16));
+      for (let k = 0; k <= nn; k++) { const t = k / nn; B.box('iron', .022, 1.0, .022, x1 + (x2 - x1) * t, y0 + .5, z1 + (z2 - z1) * t); }
     };
     rail(-hw, -.15, -hw, -L); rail(hw, -.15, hw, -L); rail(-hw, -L, hw, -L);
     [-1, 1].forEach(s => {
@@ -7153,25 +7198,52 @@ function barMetro(g) {
     });
     B.box('iron', hw * 2 + .1, .05, .06, 0, y0 + 2.57, -.1); B.box('iron', hw * 2 + .1, .05, .06, 0, y0 + 2.03, -.1);
     const built = B.build({ iron, curb, globe: globeMat }, grp);
+    Object.values(built).forEach(m => { m.renderOrder = 7; });   // las barandillas, por encima del hueco
     W.metroGlobes.push(built.globe);
-    // letrero esmaltado sobre la entrada
     const sgn = metroSignTex(st.name);
     const plate = box(hw * 2 + .1, .5, .05, M(0xffffff, { map: sgn, emissive: 0xfffffe, emissiveMap: sgn, emissiveIntensity: .12, roughness: .4 }), 0, y0 + 2.3, -.1, grp);
-    plate.castShadow = false;
-    // para entrar: tocar la boca de la escalera
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 2.2, 1.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, 1.1, -.9); grp.add(hit);
-    const def = inter(hit, { label: metroBocaLabel(i), use: async () => metroEnter(i) });
-    W.metroBocas.push({ st, def, grp });
-    // colisión (la escalera y su barandilla) y los peatones la rodean
+    plate.castShadow = false; plate.renderOrder = 7;
+    // marca para salir del metro aquí (no se puede pulsar: se baja andando)
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 2.2, 1.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(0, 1.1, -.9); hit.raycast = _noRay; grp.add(hit);
+    const def = { obj: hit, label: metroBocaLabel(i), use: async () => {} }; W.inters.push(def);   // solo para aparecer aquí al salir del metro
+    W.metroBocas.push({ st, def, grp, i, L, hw, DEEP });
+    // colisión: solo las barandillas (se entra por el extremo abierto); los peatones la rodean
     grp.updateMatrixWorld(true);
+    const wr = (x1, z1, x2, z2) => { const a = grp.localToWorld(V3(x1, 0, z1)), c = grp.localToWorld(V3(x2, 0, z2)); const r = { x1: Math.min(a.x, c.x), z1: Math.min(a.z, c.z), x2: Math.max(a.x, c.x), z2: Math.max(a.z, c.z) }; col(r.x1, r.z1, r.x2, r.z2); return r; };
+    wr(-hw - .1, .05, -hw + .03, -L - .1); wr(hw - .03, .05, hw + .1, -L - .1); wr(-hw - .1, -L - .1, hw + .1, -L + .03);
     const a = grp.localToWorld(V3(-hw - .08, 0, .05)), c2 = grp.localToWorld(V3(hw + .08, 0, -L - .08));
-    const r = { x1: Math.min(a.x, c2.x), z1: Math.min(a.z, c2.z), x2: Math.max(a.x, c2.x), z2: Math.max(a.z, c2.z) };
-    col(r.x1, r.z1, r.x2, r.z2); W.pedAvoid.push(r);
+    W.pedAvoid.push({ x1: Math.min(a.x, c2.x), z1: Math.min(a.z, c2.z), x2: Math.max(a.x, c2.x), z2: Math.max(a.z, c2.z) });
   });
+}
+// cada fotograma en el barrio: bajar las escaleras andando (la altura sigue los peldaños) y entrar al llegar abajo
+function metroBocaTick(dt) {
+  const L0 = W.metroBocas; if (!L0) return;
+  // la tapa: desde arriba solo borra la profundidad; desde dentro de la escalera pinta el cielo
+  const pm = W.metroPortal, below = camera.position.y < .25;
+  if (pm && pm[0].userData.below !== below) { pm[0].userData.below = below; pm[0].depthFunc = below ? THREE.AlwaysDepth : THREE.LessEqualDepth; pm[1].colorWrite = below; pm[0].needsUpdate = pm[1].needsUpdate = true; }
+  if (pm && below && scene.fog) pm[1].color.copy(scene.fog.color);
+  if (W.mode !== 'walk' || W.metroGoing) { return; }
+  let inside = null, lz = 0;
+  for (const bo of L0) {
+    const gp = bo.grp.position, c = Math.cos(bo.grp.rotation.y), s = Math.sin(bo.grp.rotation.y), dx = P.x - gp.x, dz = P.z - gp.z;
+    const lx = dx * c - dz * s, z = dx * s + dz * c;
+    if (Math.abs(lx) < bo.hw && z < .25 && z > -bo.L - 1.4) { inside = bo; lz = z; break; }
+  }
+  if (!inside) { if (W.metroFy) { W.metroFy = false; if (P.fy < 0) P.fy = 0; } return; }
+  W.metroFy = true;
+  const slope = (.155 - inside.DEEP + .2) / inside.L;
+  P.fy = Math.max(inside.DEEP, Math.min(0, lz * slope));
+  if (lz < -inside.L * .72) {
+    if (typeof LIB !== 'undefined' && LIB.act) {
+      if (!W.metroWarn) { W.metroWarn = true; toast('Metro', 'Primero termino lo que tengo entre manos.'); setTimeout(() => { W.metroWarn = false; }, 4000); }
+      const gp = inside.grp.position, c = Math.cos(inside.grp.rotation.y), s = Math.sin(inside.grp.rotation.y), nz = -inside.L * .6;
+      P.x = gp.x + nz * s * 1; P.z = gp.z + nz * c; return;
+    }
+    W.metroGoing = true; metroEnter(inside.i);
+  }
 }
 // al bajar al metro
 async function metroEnter(i) {
-  if (typeof LIB !== 'undefined' && LIB.act) { await say('Franklin', 'Primero termino lo que tengo entre manos.'); endDialog(); return; }
   G.metroSt = i; G.freeHour = W.hour; S.lock++;
   setTimeout(async () => { try { await loadScene('metro'); } catch (e) { console.error(e); } finally { S.lock--; } }, 30);
 }
@@ -7560,7 +7632,7 @@ function buildMetro() {
         obs('mez', X + 24.9, -7.2, X + 28.6, -5.5);
         stair({ x1: X + 23, x2: X + 30, z1: 2.4, z2: 4.6, ax: 'x', lo: 'min', yL: MET.YM, yH: MET.YM + 4.2, levL: 'mez', levH: 'out', exit: i });
         metExitGlow(i, X + 30.05, MET.YM + 4.2, 3.5, 1, 2.2);
-        dirSigns.push([i, X + 9, 3.7, 0, Math.PI / 2, 'SALIDA · TAQUILLA', 'Broadway y la Calle 45', 0]);
+        dirSigns.push([i, X + 3.6, 3.0, 0, Math.PI / 2, 'SALIDA · TAQUILLA', 'Broadway y la Calle 45', 0]);
         dirSigns.push([i, X + 21, MET.YM + 2.9, 3.5, Math.PI / 2, 'SALIDA', 'Broadway · Times Square', 0]);
         dirSigns.push([i, X + 15.5, MET.YM + 2.9, 0, -Math.PI / 2, 'A LOS TRENES', 'Ambos sentidos', 0]);
         maps.push([i, X + 29.95, MET.YM + 1.7, -2.5, -Math.PI / 2]); maps.push([i, X - 8, 1.7, 0, 0, true]);
@@ -7605,7 +7677,6 @@ function buildMetro() {
           // paredes del hueco (bajo el andén) y barandilla alrededor
           [z1 - .1, z2 + .1].forEach(zz => T.boxA('tile' + i, hx1, MET.YL, zz - .06, hx2, 0, zz + .06));
           T.boxA('tile' + i, hx1 - .12, MET.YL, z1, hx1, 0, z2);
-          T.boxA('ceil' + i, hx1, MET.YL + 2.6, z1, hx2, MET.YL + 2.9, z2);
           [z1, z2].forEach(zz => { if (Math.abs(zz) > 10.5) return; T.boxA('iron', hx1, 1.0, zz - .03, hx2, 1.05, zz + .03); for (let x = hx1; x <= hx2; x += .5) T.boxA('iron', x - .02, 0, zz - .02, x + .02, 1.0, zz + .02); });
           T.boxA('iron', hx2 - .03, 1.0, z1, hx2 + .03, 1.05, z2); for (let z = z1; z <= z2; z += .5) T.boxA('iron', hx2 - .02, 0, z - .02, hx2 + .02, 1.0, z + .02);
           dirSigns.push([i, hx1 - 1.2, 2.9, s * 9.7, s > 0 ? -Math.PI / 2 : -Math.PI / 2, 'AL OTRO ANDÉN', s > 0 ? 'Hacia los Muelles' : 'Hacia Spring Street', 0]);
@@ -7781,6 +7852,15 @@ function metWalkOK(x, z) {
   if (!corner(x - r, z - r) || !corner(x + r, z - r) || !corner(x - r, z + r) || !corner(x + r, z + r)) return false;
   for (const o of obs) { if (o.off) continue; if (x + r > o.x1 && x - r < o.x2 && z + r > o.z1 && z - r < o.z2) return false; }
   if (!P.mst && P.mlev === 'top') for (const tr of MT.trains) for (const o of tr.obs) { if (x + r > o.x1 && x - r < o.x2 && z + r > o.z1 && z - r < o.z2) return false; }
+  // la gente: no se atraviesa (si ya estás encima de alguien, te deja salir)
+  for (const n of MT.npcs) {
+    if (n.dead || !n.p.group.visible) continue;
+    const gp = n.p.group.position, nx = n.local && n.tr ? n.tr.x + gp.x : gp.x, nz = n.local && n.tr ? n.tr.z + gp.z : gp.z;
+    if (Math.abs(nx - x) > 1 || Math.abs(nz - z) > 1) continue;
+    const ny = n.local ? 0 : gp.y - (n.p._yoff || 0); if (Math.abs(ny - (P.fy || 0)) > 1.2) continue;
+    const rr = n.p.isSeated && n.p.isSeated() ? .2 : .3, d = Math.hypot(nx - x, nz - z), d0 = Math.hypot(nx - P.x, nz - P.z);
+    if (d < rr + .25 && d < d0) return false;
+  }
   return true;
 }
 // después de moverse: escaleras, nivel y altura
@@ -7945,6 +8025,7 @@ function metTrainLayout(tr) {
   MET.CC.forEach(cc => {
     tr.walk.push([x + cc - 7.35, z - HW, x + cc + 7.35, z + HW]);
     [[-7.35, -5.68], [-4.32, -.68], [.68, 4.32], [5.68, 7.35]].forEach(([a, b]) => [-1, 1].forEach(s => tr.obs.push({ x1: x + cc + a, z1: s > 0 ? z + HW - .58 : z - HW, x2: x + cc + b, z2: s > 0 ? z + HW : z - HW + .58 })));
+    MET.DOORS.forEach(d => tr.obs.push({ x1: x + cc + d - .06, z1: z - .06, x2: x + cc + d + .06, z2: z + .06 }));   // barras verticales
     if (tr.st === 'dwell' && tr.doors > .65 && tr.side) MET.DOORS.forEach(d => {
       const dx = x + cc + d, s = tr.side, pe = z + s * 1.64, ci = z + s * (HW - .04);   // del borde del andén al interior del vagón
       tr.walk.push([dx - .62, Math.min(pe, ci), dx + .62, Math.max(pe, ci)]);
