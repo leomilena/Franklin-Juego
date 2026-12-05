@@ -285,7 +285,7 @@ body.plock #gl{cursor:none}
 #touch .up{grid-column:2}#touch .lf{grid-column:1;grid-row:2}#touch .dn{grid-column:2;grid-row:2}#touch .rt{grid-column:3;grid-row:2}
 #tuse{position:fixed;z-index:12;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px));width:76px;height:76px;border-radius:50%;background:rgba(201,162,91,.85);color:#120f0a;border:0;font-family:var(--f-type);font-size:12px;letter-spacing:.1em;text-transform:uppercase;touch-action:none}
 body.qloading::after{content:'Cargando personajes…';position:fixed;left:50%;bottom:28px;transform:translateX(-50%);color:#d8c9a8;font:italic 17px Georgia,serif;letter-spacing:.06em;z-index:999;pointer-events:none}body.qloading{cursor:progress}
-#title::after{content:'v2.8.2 \00B7  personajes 3D';position:absolute;right:18px;bottom:12px;color:rgba(216,201,168,.55);font:12px Georgia,serif;letter-spacing:.08em;pointer-events:none}
+#title::after{content:'v2.8.3 \00B7  personajes 3D';position:absolute;right:18px;bottom:12px;color:rgba(216,201,168,.55);font:12px Georgia,serif;letter-spacing:.08em;pointer-events:none}
 /*NOSEL*/ html, body, button, #hud, #touch, #dialog, #caption, #super, .modal, #mainmenu, #pause, #card, #results { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; } input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; } img, canvas { -webkit-user-drag: none; user-drag: none; }
 </style>
 
@@ -2519,7 +2519,7 @@ function barrioTick() {
     document.body.appendChild(el);
     { const b = document.createElement('button'); b.id = 'b-map'; b.type = 'button'; b.textContent = 'Mapa'; b.style.cssText = 'position:fixed;z-index:18;right:max(14px,env(safe-area-inset-right,0px));top:calc(60px + env(safe-area-inset-top,0px));padding:8px 14px;background:rgba(11,13,16,.6);border:1px solid #8a6f40;color:#e8dcc0;font:13px "Special Elite",monospace'; b.onclick = () => openBarrioMap(); document.body.appendChild(b); }
   }
-  el.hidden = !on; const bm = document.getElementById('b-map'); if (bm) bm.hidden = !(W && W.name === 'barrio' && G.inGame && isTouch);
+  el.hidden = !on; const bm = document.getElementById('b-map'); if (bm) bm.hidden = !(W && (W.name === 'barrio' || W.name === 'metro') && G.inGame && isTouch);
   if (!on) return;
   if (!W.obj) { el.hidden = true; return; }                      // la hora la da el reloj de bolsillo
   el.querySelector('i').textContent = '▲';
@@ -2643,7 +2643,7 @@ function barWatchDraw(cv, hour) {
   c.fillStyle = gl; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
 }
 function openBarrioMap() {
-  if (!W || W.name !== 'barrio' || !G.inGame || locked()) return;
+  const MET_ON = !!(W && W.name === 'metro'); if (!W || (W.name !== 'barrio' && !MET_ON) || !G.inGame || locked()) return;
   let el = document.getElementById('bmap');
   if (!el) {
     el = document.createElement('div'); el.id = 'bmap'; el.className = 'modal'; el.hidden = true;
@@ -2653,20 +2653,21 @@ function openBarrioMap() {
     el.addEventListener('click', e => { if (e.target === el) closeModal(); });
   }
   el.querySelector('#bmap-k').textContent = GP.on ? 'Select o B · cerrar' : isTouch ? 'Toca fuera para cerrar' : 'M o Esc · cerrar';
-  const mcv = el.querySelector('canvas'); mcv._hl = -1;
-  mcv._view = { x: P.x, z: P.z, s: (mcv._view && mcv._view.s) || 3 }; mapClamp(mcv);
+  const mcv = el.querySelector('canvas'); mcv._hl = -1; mcv._metro = MET_ON;
+  { const vp = MET_ON ? metMapPos() : P; mcv._view = { x: MET_ON ? 120 : vp.x, z: MET_ON ? 108 : vp.z, s: MET_ON ? 1.5 : (mcv._view && !mcv._view.m && mcv._view.s) || 3, m: MET_ON }; } mapClamp(mcv);
+  clearInterval(mcv._tm); if (MET_ON) mcv._tm = setInterval(() => { const m = document.getElementById('bmap'); if (!m || m.hidden || !mcv._metro) { clearInterval(mcv._tm); return; } drawBarrioMap(mcv); }, 400);
   let bar = el.querySelector('.bmap-bar');
   if (!bar) {   // un único plano de todo Manhattan: se mueve con flechas o WASD, arrastrando, y con zoom
     bar = document.createElement('div'); bar.className = 'bmap-bar'; bar.style.cssText = 'display:flex;gap:8px;align-items:center;justify-content:center;margin:0 0 8px;font:14px Georgia,serif;color:#5a5244;flex-wrap:wrap';
     const btn = (t, lb, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-label', lb); b.title = lb;
       b.style.cssText = 'font:600 16px Georgia,serif;min-width:40px;min-height:36px;padding:4px 10px;border:1px solid #8a7a5a;border-radius:3px;cursor:pointer;color:#2a241c;background:#efe6cc';
       b.onclick = (e) => { e.stopPropagation(); fn(); }; bar.appendChild(b); return b; };
-    btn('−', 'Alejar', () => mapZoom(mcv, 1 / 1.3)); btn('+', 'Acercar', () => mapZoom(mcv, 1.3)); btn('⌖ Tú', 'Centrar en Franklin', () => { mcv._view.x = P.x; mcv._view.z = P.z; mapClamp(mcv); drawBarrioMap(mcv); });
+    btn('−', 'Alejar', () => mapZoom(mcv, 1 / 1.3)); btn('+', 'Acercar', () => mapZoom(mcv, 1.3)); btn('⌖ Tú', 'Centrar en Franklin', () => { const vp = mcv._metro ? metMapPos() : P; mcv._view.x = vp.x; mcv._view.z = vp.z; mapClamp(mcv); drawBarrioMap(mcv); });
     const hint = document.createElement('span'); hint.className = 'bmap-hint'; hint.style.marginLeft = '8px'; bar.appendChild(hint);
     mcv.parentNode.insertBefore(bar, mcv); mapPanHook(mcv);
   }
   bar.querySelector('.bmap-hint').textContent = isTouch ? 'Arrastra para moverte · pellizca para el zoom' : 'Flechas o WASD para moverte · arrastra · rueda o +/− para el zoom · C para centrar';
-  { const h = el.querySelector('#bmap-h'); if (h) h.textContent = 'Manhattan · de los muelles a Little Italy'; }
+  { const h = el.querySelector('#bmap-h'); if (h) h.textContent = MET_ON ? 'Metro de Nueva York · Línea del Hudson' : 'Manhattan · de los muelles a Little Italy'; }
   drawBarrioMap(mcv); mapHook(mcv);
   openModal(el, () => {});
   if (!isTouch) setTimeout(() => el.querySelector('#bmap-close').focus({ preventScroll: true }), 30);
@@ -2691,7 +2692,7 @@ function mapPanHook(cv) {
     if (map[e.code]) { keys2[e.code] = 1; e.preventDefault(); e.stopPropagation(); if (!raf) raf = requestAnimationFrame(loop); }
     else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+') { mapZoom(cv, 1.25); e.preventDefault(); e.stopPropagation(); }
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-') { mapZoom(cv, 1 / 1.25); e.preventDefault(); e.stopPropagation(); }
-    else if (e.code === 'KeyC') { cv._view.x = P.x; cv._view.z = P.z; mapClamp(cv); drawBarrioMap(cv); e.preventDefault(); e.stopPropagation(); } }, true);
+    else if (e.code === 'KeyC') { const vp = cv._metro ? metMapPos() : P; cv._view.x = vp.x; cv._view.z = vp.z; mapClamp(cv); drawBarrioMap(cv); e.preventDefault(); e.stopPropagation(); } }, true);
   addEventListener('keyup', e => { if (map[e.code]) { delete keys2[e.code]; if (open()) { e.preventDefault(); e.stopPropagation(); } } }, true);
   cv.addEventListener('wheel', e => { e.preventDefault(); mapZoom(cv, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   // arrastrar (ratón o dedo) y pellizcar
@@ -2744,6 +2745,7 @@ function drawBarrioMap(cv, o) {
   Object.entries(BAR.streetNames.x).forEach(([x, n]) => { c.save(); c.translate(mx(+x) + 4, mz(x === '0' ? 52 : 24)); c.rotate(-Math.PI / 2); c.fillText(n.toUpperCase(), 0, 0); c.restore(); });
   // lugares
   const pin = (x, z, label, col, icon, big) => {
+    if (cv._metro && !mini) return;
     if (mini) { c.fillStyle = col; c.beginPath(); c.arc(mx(x), mz(z), 8.5, 0, 7); c.fill(); c.strokeStyle = '#2a241c'; c.lineWidth = 1.2; c.stroke(); o.icons.push([x, z, icon]); return; }
     PINS.push({ x: mx(x), y: mz(z), label, col, icon, big, prio: big ? 0 : icon === '!' ? 3 : label === 'Historia' && W.obj ? 4 : 1 });
   };
@@ -2763,8 +2765,9 @@ function drawBarrioMap(cv, o) {
   pin(PARK.X, PARK.Z1 + 6, 'New York Central', '#6a5a3a', '◷');
   pin(-15, 20.3, 'Callejón', '#4a4a4a', '↟');
   pin(-15, 28, 'Azotea', '#5a4a3a', '▲');
-  libMapPins(pin);
+  if (!cv._metro) libMapPins(pin);
   if (mini) return;
+  if (cv._metro) { metroMapDraw(c, mx, mz, sc, cv, Wd, Hd); return; }
   // objetivo
   if (W.obj) { const ox = mx(W.obj.x), oz = mz(W.obj.z); c.strokeStyle = '#c9a25b'; c.lineWidth = 3; c.beginPath(); c.arc(ox, oz, 17, 0, 7); c.stroke(); pin(W.obj.x, W.obj.z, W.obj.label, '#b0472f', '⌂', true); }
   carMapDraw(c, mx, mz, PINS);   /*CAR-map*/
@@ -2784,7 +2787,7 @@ function drawBarrioMap(cv, o) {
   c.save(); c.translate(Wd - 46, 46); c.fillStyle = '#5a5244'; c.font = '600 14px Georgia'; c.textAlign = 'center'; c.fillText('N', 0, -22); c.beginPath(); c.moveTo(0, -16); c.lineTo(6, 8); c.lineTo(0, 3); c.lineTo(-6, 8); c.closePath(); c.fill(); c.restore();
 }
 addEventListener('keydown', e => {
-  if (e.code !== 'KeyM' || e.repeat || !W || W.name !== 'barrio') return;
+  if (e.code !== 'KeyM' || e.repeat || !W || (W.name !== 'barrio' && W.name !== 'metro')) return;
   if (S.modal && S.modal.el.id === 'bmap') { closeModal(); return; }
   if (!S.paused) openBarrioMap();
 });
@@ -7397,9 +7400,11 @@ function metLineMapTex(cur) {   // el plano de la línea
     METRO_ST.forEach((st, i) => {
       const x = x0 + (x1 - x0) * i / 4, here = i === cur;
       c.fillStyle = here ? '#b8241c' : '#fff'; c.strokeStyle = '#1e1e1e'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, here ? 22 : 15, 0, 7); c.fill(); c.stroke();
-      c.fillStyle = '#1e1e1e'; c.textAlign = 'center'; c.font = '700 27px Georgia, serif'; c.fillText(st.name, x, y - 52);
-      c.font = 'italic 19px Georgia, serif'; c.fillStyle = '#4a463e'; c.fillText(st.sub, x, y + 46);
-      if (here) { c.fillStyle = '#b8241c'; c.font = '700 20px Georgia, serif'; c.fillText('USTED ESTÁ AQUÍ', x, y + 78); }
+      const up = i % 2 === 0, ny = up ? y - 74 : y + 52;
+      c.fillStyle = '#1e1e1e'; c.textAlign = 'center'; c.font = '700 24px Georgia, serif'; c.fillText(st.name, x, ny);
+      c.font = 'italic 16px Georgia, serif'; c.fillStyle = '#4a463e'; c.fillText(st.sub, x, ny + 22);
+      c.strokeStyle = '#1e1e1e'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, up ? ny + 30 : y + 24); c.lineTo(x, up ? y - 24 : ny - 22); c.stroke();
+      if (here) { c.fillStyle = '#b8241c'; c.font = '700 17px Georgia, serif'; c.fillText('USTED ESTÁ AQUÍ', x, up ? y + 46 : y - 40); }
     });
     c.fillStyle = '#1e1e1e'; c.font = '22px Georgia, serif'; c.textAlign = 'left';
     c.fillText('◀  Vía de vuelta: hacia Muelles del Hudson', 28, h - 34); c.textAlign = 'right'; c.fillText('Vía de ida: hacia Spring Street  ▶', w - 28, h - 34);
@@ -7823,7 +7828,7 @@ function buildMetro() {
   g.traverse(o => { if (o.isMesh && !o.userData.inter && o.raycast === THREE.Mesh.prototype.raycast) o.raycast = _noRay; });
   W.setup = () => {
     setLoc('Metro · ' + METRO_ST[si].name, 'Vestíbulo');
-    setHelp(isTouch ? 'Compra una ficha en la taquilla · toca para sentarte en el tren · sube la escalera para salir' : 'Compra una ficha en la taquilla y pasa el torniquete · E para sentarte en el tren · sube la escalera de la calle para salir');
+    setHelp(isTouch ? 'Compra una ficha en la taquilla · toca para sentarte en el tren · botón Mapa: plano de la línea' : 'Compra una ficha en la taquilla y pasa el torniquete · E para sentarte · M plano de la línea · sube la escalera para salir');
     ambient('hum'); music(null); metAudioStart();
   };
   W.dispose = () => { metAudioStop(); const b = document.getElementById('metstand'); if (b) b.remove(); metHideMap(); };
@@ -8075,16 +8080,7 @@ function metStand() {
 addEventListener('keydown', e => { if ((e.code === 'KeyE' || e.code === 'KeyF') && W && W.met && W.met.seat && !e.repeat && !S.modal && D.el.hidden) { e.preventDefault(); metStand(); } });
 
 /* ---------- el plano de la línea, a pantalla completa ---------- */
-function metShowMap(i) {
-  metHideMap();
-  const c = metLineMapTex(i).image, ov = document.createElement('div'); ov.id = 'metmap';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);cursor:pointer';
-  c.style.cssText = 'max-width:92vw;max-height:80vh;border:6px solid #2a2620;box-shadow:0 10px 40px rgba(0,0,0,.6)'; ov.appendChild(c);
-  const hint = document.createElement('div'); hint.textContent = isTouch ? 'Toca para cerrar' : 'Clic o E para cerrar'; hint.style.cssText = 'position:absolute;bottom:6vh;color:#e8e2cc;font:italic 16px Georgia,serif'; ov.appendChild(hint);
-  S.modal = true; ov.onclick = () => metHideMap(); document.body.appendChild(ov);
-  const k = e => { if (['KeyE', 'Escape', 'Space', 'Enter', 'KeyF'].includes(e.code)) { e.preventDefault(); metHideMap(); } }; addEventListener('keydown', k, true); ov._k = k;
-  return new Promise(res => { ov._res = res; });
-}
+function metShowMap(i) { setTimeout(() => openBarrioMap(), 60); }
 function metHideMap() { const ov = document.getElementById('metmap'); if (!ov) return; removeEventListener('keydown', ov._k, true); ov.remove(); S.modal = false; if (ov._res) ov._res(); }
 
 /* =========================================================
@@ -8409,6 +8405,72 @@ function metHud(dt) {
     else b = 'Andén central · los dos sentidos';
   } else { a = 'Metro · Línea del Hudson'; b = 'Túnel'; }
   const k = a + '|' + b; if (k !== MT.hudK) { MT.hudK = k; setLoc(a, b); }
+}
+
+/* =========================================================
+   EL PLANO DE LA LÍNEA (tecla M en el metro, o tocar un plano de la estación)
+   Es el plano del barrio, apagado, con solo la línea encima: estaciones, trenes en marcha y dónde estás.
+   ========================================================= */
+const METRO_GEO = {
+  // tramos entre estaciones (en metros del barrio): Muelles → Calle 45 → Times Square → Grand St → Spring St
+  segs: [
+    [[-68, 0], [30, 0]],
+    [[30, 0], [222, 0], [236, -5], [244, -15]],
+    [[244, -15], [252, -6], [258, 8], [258, 238], [250, 254], [236, 258], [95, 258]],
+    [[95, 258], [22, 258], [11, 253], [8, 242], [8, 152]]
+  ],
+  lab: [[0, -20, 'center'], [0, -20, 'center'], [16, 4, 'left'], [0, -20, 'center'], [-16, 4, 'right']]
+};
+METRO_GEO.st = [METRO_GEO.segs[0][0], METRO_GEO.segs[1][0], METRO_GEO.segs[2][0], METRO_GEO.segs[3][0], METRO_GEO.segs[3][METRO_GEO.segs[3].length - 1]];
+function metSegAt(pts, f) {   // punto a la fracción f de una polilínea, con su dirección
+  const L = []; let tot = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L.push(d); tot += d; }
+  let r = Math.max(0, Math.min(1, f)) * tot;
+  for (let i = 0; i < L.length; i++) { if (r <= L[i] || i === L.length - 1) { const u = L[i] ? Math.min(1, r / L[i]) : 0, a = pts[i], b = pts[i + 1]; return { x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; } r -= L[i]; }
+  return { x: pts[0][0], z: pts[0][1], ang: 0 };
+}
+// de la x del túnel (0…600) al plano de la ciudad
+function metGeoAt(x) {
+  const s = x / MET.SP, S = METRO_GEO.segs;
+  if (s < 0) { const p = metSegAt(S[0], 0); const d = -x * .25; return { x: p.x - Math.cos(p.ang) * d, z: p.z - Math.sin(p.ang) * d, ang: p.ang }; }
+  if (s > 4) { const p = metSegAt(S[3], 1); const d = (x - 4 * MET.SP) * .25; return { x: p.x + Math.cos(p.ang) * d, z: p.z + Math.sin(p.ang) * d, ang: p.ang }; }
+  const k = Math.min(3, Math.floor(s)); return metSegAt(S[k], s - k);
+}
+function metMapPos() { const MT = W && W.met; if (!MT) return { x: P.x, z: P.z }; const tr = MT.seat ? MT.seat.tr : MT.trains.find(o => metPlayerIn(o) >= 0); return metGeoAt(tr ? tr.x : P.x); }
+function metroMapDraw(c, mx, mz, sc, cv, Wd, Hd) {
+  const MT = W && W.met, S = METRO_GEO;
+  c.fillStyle = 'rgba(232,222,198,.62)'; c.fillRect(0, 0, Wd, Hd);                      // la ciudad, apagada
+  const pathAll = () => { c.beginPath(); S.segs.forEach((seg, k) => seg.forEach((p, i) => { if (k === 0 && i === 0) c.moveTo(mx(p[0]), mz(p[1])); else c.lineTo(mx(p[0]), mz(p[1])); })); };
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.strokeStyle = 'rgba(26,26,26,.85)'; c.lineWidth = 14; pathAll(); c.stroke();
+  c.strokeStyle = '#2e7a44'; c.lineWidth = 9; pathAll(); c.stroke();
+  // trenes en marcha
+  const halo = (t, x, y) => { c.lineWidth = 4; c.strokeStyle = 'rgba(240,232,212,.95)'; c.strokeText(t, x, y); c.fillText(t, x, y); };
+  if (MT) MT.trains.forEach(tr => {
+    const q = metGeoAt(tr.x), off = tr.dir > 0 ? 7 : -7, nx = -Math.sin(q.ang) * off, nz = Math.cos(q.ang) * off;
+    c.save(); c.translate(mx(q.x) + nx, mz(q.z) + nz); c.rotate(q.ang + (tr.dir > 0 ? 0 : Math.PI));
+    c.fillStyle = tr.dir > 0 ? '#c9822a' : '#2a5a8a'; c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(-11, -4.5); c.lineTo(6, -4.5); c.lineTo(11, 0); c.lineTo(6, 4.5); c.lineTo(-11, 4.5); c.closePath(); c.fill(); c.stroke(); c.restore();
+  });
+  // estaciones
+  let here = -1; if (MT && !MT.seat && !MT.trains.some(o => metPlayerIn(o) >= 0)) { let bd = 1e9; for (let i = 0; i < 5; i++) { const d = Math.abs(P.x - metX(i)); if (d < bd) { bd = d; here = i; } } if (bd > 55) here = -1; }
+  S.st.forEach((p, i) => {
+    const x = mx(p[0]), y = mz(p[1]), me = i === here;
+    if (me) { c.fillStyle = 'rgba(184,36,28,.22)'; c.beginPath(); c.arc(x, y, 20, 0, 7); c.fill(); }
+    c.fillStyle = me ? '#b8241c' : '#fff'; c.strokeStyle = '#1a1a1a'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, me ? 10 : 8, 0, 7); c.fill(); c.stroke();
+    const [ox, oy, al] = S.lab[i]; c.textAlign = al; c.fillStyle = '#1a1a1a'; c.font = '700 16px Georgia';
+    halo(METRO_ST[i].name, x + ox, y + oy); c.font = 'italic 13px Georgia'; c.fillStyle = '#4a4438'; halo(METRO_ST[i].sub, x + ox, y + oy + (oy < 0 ? -18 : 16));
+    if (me) { c.font = '700 12px Georgia'; c.fillStyle = '#b8241c'; halo('ESTÁS AQUÍ', x + ox, y + oy + (oy < 0 ? -34 : 31)); }
+  });
+  // tú, si vas en el tren
+  if (MT && here < 0) { const q = metMapPos(); c.fillStyle = '#b8241c'; c.strokeStyle = '#1a1a1a'; c.lineWidth = 2; c.beginPath(); c.arc(mx(q.x), mz(q.z), 7, 0, 7); c.fill(); c.stroke(); c.font = 'italic 14px Georgia'; c.textAlign = 'left'; c.fillStyle = '#2a241c'; halo(MT.seat || MT.trains.some(o => metPlayerIn(o) >= 0) ? 'Tú, en el tren' : 'Tú', mx(q.x) + 12, mz(q.z) - 10); }
+  // leyenda
+  const ly = Hd - 14; c.fillStyle = 'rgba(230,220,196,.92)'; c.fillRect(6, ly - 18, Math.min(Wd - 12, 640), 26);
+  let lx = 16; c.textAlign = 'left'; c.font = '13px Georgia';
+  c.strokeStyle = '#2e7a44'; c.lineWidth = 6; c.beginPath(); c.moveTo(lx, ly - 4); c.lineTo(lx + 22, ly - 4); c.stroke(); c.fillStyle = '#2a241c'; c.fillText('Línea del Hudson', lx + 28, ly); lx += 150;
+  [['#c9822a', 'Tren hacia Spring Street'], ['#2a5a8a', 'Tren hacia los Muelles']].forEach(([col, t]) => { c.fillStyle = col; c.fillRect(lx, ly - 9, 18, 9); c.strokeStyle = '#1a1a1a'; c.lineWidth = 1; c.strokeRect(lx, ly - 9, 18, 9); c.fillStyle = '#2a241c'; c.fillText(t, lx + 24, ly); lx += 190; });
+  c.fillStyle = '#b8241c'; c.beginPath(); c.arc(lx + 7, ly - 4, 6, 0, 7); c.fill(); c.fillStyle = '#2a241c'; c.fillText('Tú', lx + 18, ly);
+  // rosa de los vientos
+  c.save(); c.translate(Wd - 46, 46); c.fillStyle = '#5a5244'; c.font = '600 14px Georgia'; c.textAlign = 'center'; c.fillText('N', 0, -22); c.beginPath(); c.moveTo(0, -16); c.lineTo(6, 8); c.lineTo(0, 3); c.lineTo(-6, 8); c.closePath(); c.fill(); c.restore();
 }
 
 /*METRO*/
@@ -12864,7 +12926,7 @@ function padPoll(dt) {
   if (CINE.on) { GP.f = GP.s = 0; return; }
   if (!locked() && G.inGame) {
     if (down(0) && target) { useTarget(target); return; }
-    if (down(8) && W && W.name === 'barrio') { openBarrioMap(); return; } /*BAR-pad*/
+    if (down(8) && W && (W.name === 'barrio' || W.name === 'metro')) { openBarrioMap(); return; } /*BAR-pad*/
     if (down(3) || down(8)) { openNotebook('view'); return; }
   }
   // movimiento y cámara
